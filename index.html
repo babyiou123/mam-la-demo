@@ -136,7 +136,7 @@ class Arena{
  m.angle=a;m.hitAt=this.time;m.hp-=d;m.flash=this.time+.07;this.hits.push([this.time,d])
  this.effect('text',m,.64,{label:d+(crit?'!':''),color:crit?'#ffca3e':'white',big:crit,x:m.x+Math.random()*22-11})
  this.effect('spark',m,.19,{a});this.sounds.push(crit?'crit':'hit')
- if(m.hp>0)this.stun(m,this.config[11]*scale,this.config[12]*(special?1.3:1)*(1-this.config[23]/100))
+ if(m.hp>0)this.stun(m,this.config[11]*scale*(m.boss?.42:1),this.config[12]*(special?1.3:1)*(1-this.config[23]/100))
  if(m.hp<=0){this.effect('burst',m,.34);if(this.p.hp<this.p.max){const heal=Math.min(40,this.p.max-this.p.hp);this.p.hp+=heal;this.effect('text',this.p,.6,{label:'+'+heal,color:'#83ff73'})}}
  }
  damage(d){
@@ -178,7 +178,11 @@ class Arena{
  if(w.at>this.time)continue
  for(let i=0;i<w.count;i++){
  const a=w.a+(w.count===1?0:i/(w.count-1)-.5)*w.arc*Math.PI/180
- this.shots.push({volley:w.volley??new Map(),born:this.time,kind:this.stage,x:this.p.x,y:this.p.y,a,speed:w.speed,left:w.range,d:w.damage,special:w.special,pass:w.pass,seen:new Set()})
+ // Fan projectiles carry their own power, independent of collision order.
+ const tier=w.special||w.count<3?0:Math.abs(i-(w.count-1)/2)
+ const power=[1,.72,.51,.36,.25][tier]??1
+ const size=w.special?Math.sqrt(w.damage/this.config[21]):w.count>1?1.26*Math.sqrt(power):1
+ this.shots.push({power,size,volley:w.volley??new Map(),born:this.time,kind:this.stage,x:this.p.x,y:this.p.y,a,speed:w.speed,left:w.range,d:w.damage*power,special:w.special,pass:w.pass,seen:new Set()})
  this.fired++
  }
  }
@@ -209,6 +213,15 @@ class Arena{
  p.kx*=Math.exp(-6*dt);p.ky*=Math.exp(-6*dt)
  p.speed=Math.hypot(p.vx+p.kx,p.vy+p.ky)
  p.x+=(p.vx+p.kx)*dt;p.y+=(p.vy+p.ky)*dt
+ if(this.boss&&t>=this.nextSlam){
+ const spot={x:p.x,y:p.y},radius=64
+ this.effect('warning',spot,1.1,{radius})
+ this.nextSlam=t+6
+ this.events.push({at:t+1.1,run:()=>{
+ this.effect('impact',spot,.32,{radius})
+ if(dist(spot,p)<=radius)this.damage(Math.round(p.max*.24))
+ }})
+ }
  this.events=this.events.filter(e=>{if(e.at>t)return true;e.run();return false})
  this.release()
  for(const s of this.shots){
@@ -230,7 +243,7 @@ class Arena{
  const scale=hits===0?1:hits===1?.42:.18
  s.volley.set(m,hits+1)
  if(s.kind===11)m.marks=Math.min(10,(m.marks||0)+1)
- this.hurt(m,s.d*scale,s.a,s.special,scale)
+ this.hurt(m,s.d,s.a,s.special,scale)
  s.seen.add(m);if(s.seen.size>s.pass){s.left=0;break}
  }
  }
@@ -242,8 +255,8 @@ class Arena{
  if(m.wind){
  if(t>=m.wind){
  if(m.ranged)this.shots.push({x:m.x,y:m.y,a:m.aim,left:300,speed:235,hostile:true})
- else{this.effect('ring',m,.22,{range:reach+12,enemy:true});if(d<reach+12)this.damage(m.boss?175:m.elite?85:40)}
- m.bite=t;m.wind=0;m.next=t+1.1
+ else{this.effect('ring',m,.22,{range:reach+12,enemy:true});if(d<reach+12)this.damage(m.boss?185:m.elite?85:46)}
+ m.bite=t;m.wind=0;m.next=t+(m.boss?.92:1.06)
  }
  }else if(d>reach)forward(m,a,dt*(m.elite?118:m.boss?90:53))
  else if(t>=m.next){m.wind=t+(m.boss?.75:.45);m.aim=a}
@@ -271,13 +284,13 @@ function battle(id,boss=false){
  cfg[17]=[0,0,36,36,58,58,78,92,0,0,16,16,36,50][id]
  cfg[18]=id===9?2:1;cfg[19]=85
  cfg[20]=dark?2:[3,5,6,7].includes(id)?1:0
- cfg[21]=[165,174,148,166,179,191,203,210,211,132,238,127,249,195][id]
- if(dark&&boss)cfg[21]=[270,218,260,242,327,267][id-8]
+ cfg[21]=[165,174,148,166,179,191,203,210,211,116,203,135,201,188][id]
+ if(dark&&boss)cfg[21]=[387,238,291,300,382,294][id-8]
  const total=boss?1:r<2?3:8
  const g=new Arena(0,cfg,boss?5:6,total)
- g.stage=id;g.total=total;g.boss=boss
+ g.stage=id;g.total=total;g.boss=boss;g.nextSlam=3.6
  const health=[1440,1670,1050,1400,1750,2100,2400,2800][r]
- const max=boss?health*(r<2?4:6):health
+ const max=Math.round(health*(boss?[4.4,7,18,19,25,26,28,30]:[1.45,1.65,2,2.3,2.7,3,3.6,4])[r])
  const hp=1350+r*150
  Object.assign(g.p,{x:-76,y:-30,face:0,max:hp,hp})
  g.mobs.forEach((m,i)=>{
@@ -453,7 +466,17 @@ function draw(){
  const q=(t-e.start)/e.duration
  if(q>=1)continue
  c.save();c.translate(e.x,e.y);c.globalAlpha=Math.min(1,(1-q)*3)
- if(e.type==='magic')magic(e,q)
+ if(e.type==='warning'||e.type==='impact'){
+ const warning=e.type==='warning'
+ c.globalAlpha=warning?1:1-q
+ oval(0,0,e.radius,e.radius,warning?'#b411202f':'#ff542899')
+ c.beginPath();c.arc(0,0,e.radius,0,7);c.lineWidth=2;c.strokeStyle='#a71e24';c.stroke()
+ c.beginPath();c.arc(0,0,e.radius,-Math.PI/2,Math.PI*(2*q-.5));c.lineWidth=5;c.strokeStyle='#ffda70';c.stroke()
+ if(warning){
+ c.textAlign='center';c.font='900 15px system-ui';c.lineWidth=4;c.strokeStyle='#7f1521';c.fillStyle='white'
+ c.strokeText('NÉ!',0,-72);c.fillText('NÉ!',0,-72)
+ }
+ }else if(e.type==='magic')magic(e,q)
  else if(e.type==='skill'){
  c.textAlign='center';c.font='900 15px system-ui';c.strokeStyle='#342038';c.lineWidth=4
  c.fillStyle=stage>=8?'#f2c3ff':'#ffec79'
@@ -630,7 +653,8 @@ function kernel(s,t){
  const q=Math.max(0,1-(t-s.born)/.18),dark=s.kind>=8,r=dark?s.kind-6:s.kind
  const core=dark?'#ba45fc':'#ffbd27',edge=dark?'#400c63':'#74310d'
  c.save();c.translate(s.x+q*Math.cos(s.a)*(r>=4?30:12),s.y-q*15+q*Math.sin(s.a)*14);c.rotate(s.a)
- if(s.special)c.scale(s.kind===10?2:1.35,1.4)
+ c.scale(s.size,s.size)
+
  if(r>=2)oval(-10,0,16,3,dark?'#ac39ff9c':'#ffed8da6')
  if(r>=3)line(-7,0,-23,0,3,core)
  if(r>=4){
@@ -646,5 +670,6 @@ function kernel(s,t){
  c.restore()
 }
 reset();requestAnimationFrame(frame)
+
 
 })()</script></html>
