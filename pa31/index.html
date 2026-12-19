@@ -940,7 +940,7 @@ canvas.onlostpointercapture=e=>{
  if(e.pointerId===drag?.id){drag=null;dx=dy=0;joy.hidden=true}
 }
 canvas.onwheel=e=>{e.preventDefault();zoom=T.MathUtils.clamp(zoom-e.deltaY*.001,.65,1.9);$('#zoom').value=zoom*100}
-onkeydown=e=>{keys.add(e.code);if(panel.hidden&&!playing&&['KeyW','KeyA','KeyS','KeyD'].includes(e.code))#shot.click()};onkeyup=e=>keys.delete(e.code)
+onkeydown=e=>{keys.add(e.code);if(panel.hidden&&!playing&&['KeyW','KeyA','KeyS','KeyD'].includes(e.code))document.getElementById('shot').click()};onkeyup=e=>keys.delete(e.code)
 onblur=()=>{keys.clear();dx=dy=0;if(playing)$('#shot').click()}
 function tick(dt){
  const x=dx+keys.has('KeyD')-keys.has('KeyA'),z=dy+keys.has('KeyS')-keys.has('KeyW')
@@ -1057,6 +1057,7 @@ function frame(){if(!panel.hidden){clock.getDelta();requestAnimationFrame(frame)
  requestAnimationFrame(frame)
 }
 document.querySelectorAll('.pick').forEach((b,i)=>b.onclick=()=>{rate=[1,2.6,4][i];game.config[6]=rate;document.querySelectorAll('.pick').forEach(x=>x.classList.toggle('selected',x===b))});$('#view').onclick=()=>{portrait=!portrait;distance=portrait?12:30/zoom;elev=portrait?22:angle;$('#view').textContent=portrait?'Về sân':'Cận cảnh'};reset();label();tell('Đi lên theo đường đá · Chấm đỏ là bãi quái');frame()
+
 
 
 
