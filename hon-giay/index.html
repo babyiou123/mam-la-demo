@@ -273,6 +273,28 @@ article .upKey23{display:block;color:#086442;font-weight:800;font-size:11px;marg
 .road55 div{opacity:.6}.road55 .got{opacity:1}.road55 .got i{background:#ffcb4d}
 .skill55{display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:center;text-align:left;background:#fff6d9;border:1px solid #cfae78;border-radius:10px;padding:7px 8px;margin:6px 0}
 .skill55 svg{width:44px}.skill55 small{display:block;line-height:1.4}.skill55.shut{opacity:.6}.skill55 .rbtn{max-width:88px}
+
+/* PA55.1 guide and sliding controls */
+#dock,#purse,#config,#skills55{transition:transform .28s ease-in-out}
+.fight55 #dock{transform:translateY(calc(100% + 40px))}
+.fight55 #purse,.fight55 #config{transform:translateX(190px)}
+.fight55 #skills55{transform:translateY(80px)}
+#guide55{position:absolute;z-index:5;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 142px);transform:translateX(-50%);width:min(92%,350px);display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;border-radius:14px;background:#183d35f2;color:#fff6dc;border:2px solid #ffcb45;box-shadow:0 5px 14px #1b100a66;pointer-events:none}
+#guide55[hidden],#hand55[hidden]{display:none}
+#guide55 div{flex:1;min-width:0;line-height:1.35}
+#guide55 b{display:block;color:#ffd768;font-size:13px}
+#guide55 span{font-size:14px;font-weight:600}
+#guide55 button{pointer-events:auto;flex:none;min-height:40px;padding:6px 11px;border-radius:10px;background:#fff0c9;color:#183e39;border:0;box-shadow:none;font-size:12px;font-weight:800}
+#hand55{position:absolute;z-index:4;left:27%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 232px);width:88px;height:88px;margin-left:-44px;pointer-events:none}
+#hand55 i{position:absolute;inset:0;margin:0;width:auto;height:auto;border-radius:50%;background:#3b341966;border:2px solid #fff7cecc}
+#hand55 svg{position:absolute;left:28px;top:32px;width:48px;filter:drop-shadow(0 3px 3px #0006);animation:drag55 1.8s ease-in-out infinite}
+@keyframes drag55{0%,15%{transform:none}55%,75%{transform:translateY(-40px)}100%{transform:none}}
+@keyframes shine55{50%{box-shadow:0 0 0 4px #ffcb45,0 0 16px 6px #ffcb45aa}}
+#dock .shine55{animation:shine55 1s infinite;border-radius:12px}
+.help55{background:#235249;color:#fff3cf;border-radius:9px;padding:8px 10px}
+.help55~.bag52 button:has(u){animation:shine55 1s infinite}
+@media(max-height:650px){#hand55{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 212px)}}
+@media(prefers-reduced-motion:reduce){#hand55 svg,.shine55,.bag52 button{animation:none!important}}
 </style><div id=panel hidden><article role="dialog" aria-modal="true" aria-labelledby="panelTitle"><button type="button" id=exit aria-label="Đóng" aria-keyshortcuts="Escape">×</button><h2 id=panelTitle></h2><section></section></article></div>
 <header><div><b>Bé Giấy</b>　<small>Lv1</small><i></i><small id=stat></small><small id=loot></small></div><button id=settings>Góc nhìn ▾</button></header>
 <aside hidden><button id="fx56"></button><button id="res56"></button></aside>
@@ -4776,6 +4798,151 @@ function raiseUI55(s){
  if(raiseSkill55(s)){note55=(evo55(profile.job,s)||SKILLS55[profile.job][s]).name+' lên cấp '+rank55(profile.job,s);play('upgrade')}
 }
 
+// PA55.1: new-player guide, one task at a time, and controls that slide away while fighting.
+// Nothing here touches damage, rewards or the map. Progress is kept in profile.guide55.
+const CALM55=4
+const box55=document.createElement('div');box55.id='guide55';box55.hidden=true;box55.setAttribute('aria-live','polite')
+box55.innerHTML='<div><b></b><span></span></div><button type="button"></button>'
+const hand55=document.createElement('div');hand55.id='hand55';hand55.hidden=true;hand55.setAttribute('aria-hidden','true')
+hand55.innerHTML='<i></i><svg viewBox="0 0 48 56"><path d="M17 30V9a5 5 0 0 1 10 0v15l11 3q6 2 5 8l-3 13q-1 5-7 5H22q-4 0-7-4L5 37q-2-4 2-6t10 4Z" fill="#fff6dc" stroke="#4a2c17" stroke-width="3" stroke-linejoin="round"/></svg>'
+main.append(hand55,box55)
+
+let away55=false,still55=0,clock55=0,card55=null,cardEnd55=0,walked55=0,from55=null,bagSeen55=false
+const finger55=()=>matchMedia('(pointer:coarse)').matches
+const inFight55=()=>playing&&!game.dead&&nearby.some(c=>c.aggro&&c.units.some(m=>m.hp>0))
+// Coins, settings and the bottom bar leave when a fight starts; they return after 4 s standing still in peace.
+function hudTick55(dt){
+ let want=away55
+ if(run545||!playing||game.dead){want=false;still55=0}
+ else if(inFight55()){want=true;still55=0}
+ else if(game.p.walking)still55=0
+ else if((still55+=dt)>=CALM55)want=false
+ if(want===away55)return
+ away55=want;main.classList.toggle('fight55',want)
+ for(const id of ['#dock','#purse','#config'])$(id).inert=want
+}
+
+// step: 0 move, 1 meet the elder, 2 walk to the first camp, 3 stand to fight, 4 wear the first find, 5 finished.
+function state55(){
+ if(!profile.guide55){
+  const old=loaded&&(profile.level>1||profile.kills>0)
+  profile.guide55={step:old?5:0,lv:loaded?profile.level:1,job:profile.job>=0,branch:profile.branch!=null}
+ }
+ return profile.guide55
+}
+const guiding55=()=>state55().step<5
+function guideTo55(n){const g=state55();if(n>g.step){g.step=n;dirty=true}}
+function met55(){if(state55().step===1)guideTo55(2)}
+const isElderWaiting55=()=>village&&(state55().step===1||progress===62||profile.level>=10&&profile.job<0&&!work())
+const firstBag55=()=>state55().step===4&&profile.gear.some((g,i)=>!profile.wear.includes(i)&&canWear53(g))
+function bagHelp55(marked){
+ if(!firstBag55())return ''
+ bagSeen55=true
+ return '<p class="help55">'+(marked?'Chạm món có dấu ↑, rồi bấm Trang bị để mặc.':'Chạm một món để so với đồ đang mặc.')+'</p>'
+}
+box55.lastChild.onclick=()=>{
+ if(card55){card55=null;cardEnd55=0}else guideTo55(5)
+ play('click');box55.hidden=hand55.hidden=true
+}
+
+function news55(){
+ const g=state55(),job=profile.job
+ if(job>=0&&!g.job){g.job=true;g.lv=Math.max(g.lv,10);dirty=true;return [pathsR[job]+' · Mở kỹ năng '+SKILLS55[job][0].name,'Đánh trúng để đầy vòng tròn. Đầy là tự tung, không cần bấm.']}
+ if(profile.branch!=null&&!g.branch){g.branch=true;dirty=true;return ['Hướng '+(game.branch?.branch||'mới')+' · Ba kỹ năng mới','Xem trong Kỹ năng. Chiêu vẫn tự tung khi đầy vòng tròn.']}
+ for(const lv of [5,10,15,20,25,30]){
+  if(profile.level<lv||g.lv>=lv)continue
+  g.lv=lv;dirty=true
+  if(lv===5)return ['Cấp 5 · Mở đòn kết','Đứng đánh hết chuỗi, nhát cuối là cú kết mạnh nhất.']
+  if(lv===10)return job<0?['Cấp 10 · Được học nghề','Về làng, chạm bác Gấp để chọn một trong ba nghề.']:null
+  if(lv===30)return profile.branch==null?['Cấp 30 · Sắp chọn hướng nghề','Tìm đủ năm trang, trả sách cho bác Gấp rồi vào Nhiệm vụ.']:null
+  if(job<0)continue
+  if(lv===20)return ['Cấp 20 · Mở bị động '+PASSIVES55[job].name,'Tự có tác dụng khi đánh. Xem trong Kỹ năng.']
+  return ['Cấp '+lv+' · Mở '+(lv===25?'tuyệt kỹ ':'kỹ năng ')+SKILLS55[job][lv===25?2:1].name,'Có thêm một vòng tròn. Đầy là tự tung.']
+ }
+ return null
+}
+
+// The first lane is lined with tall trees, so follow the road past them and only then turn into the camp nearest to it.
+function firstCamp55(d){
+ const list=packs.filter(c=>c.zone===1&&!c.boss&&!c.patrol544&&!(c.wake>game.time)&&c.d>starts[1]+25&&c.d<starts[1]+45)
+ const c=list.sort((a,b)=>Math.abs(a.x-road(a.d))-Math.abs(b.x-road(b.d)))[0]
+ if(!c||d>starts[1]+50)return guideTarget()
+ return d<c.d-1.5?{x:road(d+4),d:d+4}:c
+}
+// Paper arrow on the ground in front of the hero.
+function arrow55(x,d){
+ const p=game.p,a=Math.atan2(-d*S-p.y,x*S-p.x),reach=(1.75+.16*Math.sin(t*6))*S
+ const [ax,ay]=point(p.x,p.y,.1),[bx,by]=point(p.x+Math.cos(a)*reach,p.y+Math.sin(a)*reach,.1)
+ ctx.save();ctx.translate(bx,by);ctx.rotate(Math.atan2(by-ay,bx-ax));ctx.lineJoin='round'
+ ctx.beginPath();ctx.moveTo(21,0);ctx.lineTo(-3,-17);ctx.lineTo(-1,-7);ctx.lineTo(-19,-7);ctx.lineTo(-19,7);ctx.lineTo(-1,7);ctx.lineTo(-3,17);ctx.closePath()
+ ctx.lineWidth=5;ctx.strokeStyle='#4a2c17';ctx.stroke();ctx.fillStyle='#ffcb45';ctx.fill();ctx.restore()
+}
+const elder55=()=>point(-3.5*S,-14*S,1.1)
+function bang55(){
+ const w=canvas.clientWidth,[x,y0]=point(-3.5*S,-14*S,2.75),y=y0-6+4*Math.sin(t*5)
+ if(x<-30||x>w+30||y<60||y>canvas.clientHeight-120)return
+ const X=Math.max(20,Math.min(w-20,x))
+ ctx.save();ctx.lineWidth=3;ctx.strokeStyle='#4a2c17';ctx.fillStyle='#ffcb45'
+ ctx.beginPath();ctx.moveTo(X-6,y+11);ctx.lineTo(X,y+22);ctx.lineTo(X+6,y+11);ctx.closePath();ctx.stroke();ctx.fill()
+ ctx.beginPath();ctx.arc(X,y,14,0,PI*2);ctx.stroke();ctx.fill()
+ ctx.fillStyle='#4a2c17';ctx.font='900 20px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('!',X,y+1);ctx.restore()
+}
+// A short tap on the elder talks to him; a drag that happens to start there still moves the hero.
+let tap55=null
+canvas.addEventListener('pointerdown',e=>{
+ tap55=null
+ if(run545||!village||!panel.hidden)return
+ const [x,y]=elder55()
+ if(Math.abs(e.offsetX-x)<46&&Math.abs(e.offsetY-y)<62)tap55={id:e.pointerId,x:e.clientX,y:e.clientY,at:performance.now()}
+})
+canvas.addEventListener('pointerup',e=>{
+ const q=tap55;tap55=null
+ if(q&&q.id===e.pointerId&&performance.now()-q.at<450&&Math.hypot(e.clientX-q.x,e.clientY-q.y)<12)$('#npc').onclick()
+})
+
+function bubble55(title,text,button){
+ if(box55.hidden)box55.hidden=false
+ const key=title+text+button
+ if(bubble55.key===key)return
+ bubble55.key=key
+ const [b,s]=box55.firstChild.children;b.textContent=title;s.textContent=text;box55.lastChild.textContent=button
+}
+function guideTick55(){
+ const dt=Math.max(0,Math.min(.1,t-clock55));clock55=t
+ hudTick55(dt)
+ const g=state55(),p=game.p,d=-p.y/S
+ let hand=false,shine=false
+ if(run545||game.dead){box55.hidden=hand55.hidden=true;return}
+ if(from55)walked55+=Math.min(1,Math.hypot(p.x-from55[0],p.y-from55[1])/S)
+ from55=[p.x,p.y]
+ if($('#npc').hidden&&isElderWaiting55())bang55()
+ if(g.step===0&&walked55>2.5)guideTo55(1)
+ if(g.step<2&&zone>0)guideTo55(2)
+ if(g.step<4&&profile.kills>0)guideTo55(4)
+ if(g.step===2&&(inFight55()||game.mobs.some(m=>m.hp>0&&Math.hypot(m.x-p.x,m.y-p.y)<6*S)))guideTo55(3)
+ if(g.step===4&&bagSeen55){bagSeen55=false;guideTo55(5)}
+ if(card55&&t>cardEnd55)card55=null
+ if(!card55&&(card55=news55()))cardEnd55=t+8
+ if(card55)bubble55(card55[0],card55[1],'Đã hiểu')
+ else if(g.step===0){hand=true;bubble55('1/5 · Di chuyển',finger55()?'Giữ và kéo ở nửa trái màn hình để đi.':'Kéo chuột ở nửa trái, hoặc bấm W A S D để đi.','Bỏ qua')}
+ else if(g.step===1){
+  // He is easy to touch only while his whole body is on screen.
+  const [ex,ey]=elder55(),near=ex>26&&ex<canvas.clientWidth-26&&ey>230&&ey<canvas.clientHeight-210
+  if(!near)arrow55(-3.5,14)
+  bubble55('2/5 · Gặp bác Gấp',near?'Chạm bác có dấu ! để nhận việc.':'Đi theo mũi tên tới chỗ bác.','Bỏ qua')
+ }else if(g.step===2){
+  const far=firstCamp55(d)
+  if(far)arrow55(far.x,far.d)
+  bubble55('3/5 · Tới bãi mọt','Đi theo mũi tên dưới chân.','Bỏ qua')
+ }else if(g.step===3)bubble55('4/5 · Đánh mọt','Đứng lại gần mọt là tự đánh. Đang chạy thì không đánh.','Bỏ qua')
+ else if(firstBag55()){
+  shine=!away55
+  bubble55('5/5 · Có đồ mới',away55?'Hết mọt thì đứng yên 4 giây, thanh dưới sẽ hiện lại.':'Chạm Trang bị để xem và mặc.','Bỏ qua')
+ }else box55.hidden=true
+ if(hand55.hidden===hand)hand55.hidden=!hand
+ const bag=$('#dock').children[1];if(bag.classList.contains('shine55')!==shine)bag.classList.toggle('shine55',shine)
+}
+
 function jobChoices(s){
  return tasks.filter(t=>s.branch==null&&s.level>=t.level&&(t.level===10?s.job==null:s.job===t.j&&s.returned))
 }
@@ -5329,7 +5496,7 @@ function bag52(){
  bagPage=Math.max(0,Math.min(bagPage,pages-1))
  const nav=pages>1?row(button('bagPage:'+(bagPage-1),'← Trước',!bagPage), (bagPage+1)+' / '+pages+' '+button('bagPage:'+(bagPage+1),'Sau →',bagPage>=pages-1)):''
 
- return (bagNote?'<p class="gain52">'+bagNote+'</p>':'')+
+ return bagHelp55(order.some(j=>up549(j)))+(bagNote?'<p class="gain52">'+bagNote+'</p>':'')+
  '<div class="bagHead54"><b>Túi đồ · '+order.length+'</b>'+button('sort549',bagSort549?'Mới nhất':'Xịn → Thường')+'<span>Bụi giấy '+profile.pulp+'</span></div>'+(order.some(j=>up549(j))?'<small class="upKey23">↑ Tăng chỉ số chính so với món đang mặc</small>':'')+'<div class="bag52">'+
  order.slice(bagPage*20,bagPage*20+20).map(j=>{
   const g=profile.gear[j],u=upText549(j),label=gearLabel(g)+' · '+qualities53[q53(g)]+' · Cấp '+required53(g)+(u?' · '+u:'')
@@ -7109,7 +7276,7 @@ $('#fold55').onclick=()=>{
  $('#fold55').setAttribute('aria-expanded',String(!hide))
  $('#fold55').textContent=hide?'Nhiệm vụ　⌄':'Nhiệm vụ　⌃'
 }
-$('#npc').onclick=()=>{openMenu(3,work()?2:0);if(profile.level>=10){section.insertAdjacentHTML('beforeend',btn545('home','Sổ việc Bác Gấp'));fitPage()}};$('#task').onclick=e=>openMenu(3,Number(e.target.closest('[data-quest]')?.dataset.quest||0))
+$('#npc').onclick=()=>{met55();openMenu(3,work()?2:0);if(profile.level>=10){section.insertAdjacentHTML('beforeend',btn545('home','Sổ việc Bác Gấp'));fitPage()}};$('#task').onclick=e=>openMenu(3,Number(e.target.closest('[data-quest]')?.dataset.quest||0))
 $('#portal').hidden=true;$('#portal').onclick=()=>travel(zone===5?0:zone+1)
 function updateZone(){
  const here=region(-game.p.y/S)
@@ -7313,6 +7480,7 @@ function uiTick(){
  const chain55=(game.p.combo/game.config[9]*100)+'%'
  if(uiTick.chain!==chain55)$('#hp').style.setProperty('--combo',uiTick.chain=chain55)
  showBar55()
+ guideTick55()
  const d=-game.p.y/S
  if(run545)return
  const v=goalJob()
@@ -7725,7 +7893,7 @@ document.querySelectorAll('.pick').forEach((b,i)=>b.onclick=()=>{rate=[1,2.6,4][
 if(protectedSave){const bar=document.createElement('div');bar.textContent='Không thể đọc hoặc sao lưu tiến độ. Đã tạm khóa ghi để bảo vệ bản cũ.';bar.style='position:fixed;bottom:15%;left:5%;width:90%;background:#552b20;color:white;padding:10px;z-index:100;text-align:center;pointer-events:none';document.body.append(bar)}
 addEventListener('pagehide',saveProgress)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveProgress()})
-tell(loaded?'Đã tiếp tục hành trình':'Chạm bác Gấp để xem nhiệm vụ');frame()
+if(guiding55()){clearTimeout(tell.timer);hint.hidden=true}else tell('Đã tiếp tục hành trình');frame()
 
 
 
